@@ -68,6 +68,8 @@ interface StudioContextValue {
   recoverPixAiTask: (taskId: string) => Promise<void>
   recipe: RecipeState
   apiConfig: ApiConfig
+  anselBusy: boolean
+  setAnselBusy: (busy: boolean) => void
   history: GenerationHistoryItem[]
   safeMode: boolean
   toggleSafeMode: () => void
@@ -131,6 +133,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     }
   })
 
+  const [anselBusy, setAnselBusy] = useState(false)
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() => {
     try {
       const raw = localStorage.getItem(CFG_KEY)
@@ -622,6 +625,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         activeTask, resumeGeneration, stopTracking, abandonTask, recoverPixAiTask,
         recipe,
         apiConfig,
+        anselBusy, setAnselBusy,
         history,
         safeMode,
         toggleSafeMode,

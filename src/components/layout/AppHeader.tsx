@@ -3,6 +3,7 @@ import { DicesIcon, ShieldCheckIcon, SparklesIcon } from 'lucide-react'
 import { Fragment } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { costumesQuery, portraitsQuery, posesQuery } from '@/api/gallery'
+import { AnselAccount } from '@/components/studio/AnselConnect'
 import { ThemeToggle } from '@/components/theme/ThemeToggle'
 import {
   Breadcrumb,
@@ -100,6 +101,7 @@ export function AppHeader() {
         <LanguageMenu className="@3xl/header:hidden" />
         <ThemeToggle />
       </div>
+      <AnselAccount />
     </header>
   )
 }
