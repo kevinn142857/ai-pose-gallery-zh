@@ -404,6 +404,7 @@ const dict: Record<string, string> = {
   "已配置，尚未检测": "Configured, not tested",
   "{name} 连接配置": "{name} connection settings",
   "用 {name} 登录": "Sign in with {name}",
+  "{name} 登录": "{name}",
   "已用 {name} 账号连接": "Connected with your {name} account",
   "退出登录": "Sign out",
   "已拒绝授权": "Authorization declined",

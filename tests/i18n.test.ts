@@ -42,6 +42,20 @@ test('Chinese stays the default: t() returns the source text with placeholders f
   assert.equal(t('加载更多（剩余 {n} 套）', { n: 3 }), '加载更多（剩余 3 套）')
 })
 
+test('compact sign-in labels keep the provider name and shorten the full action in every language', () => {
+  const name = 'Ansel'
+  const full = '用 {name} 登录'
+  const compact = '{name} 登录'
+  assert.equal(t(compact, { name }), 'Ansel 登录')
+  for (const lang of LANGS) {
+    const dict = LOCALES[lang]
+    const shortLabel = dict[compact].replace('{name}', name)
+    const fullLabel = dict[full].replace('{name}', name)
+    assert.ok(shortLabel.includes(name), lang)
+    assert.ok(shortLabel.length < fullLabel.length, lang)
+  }
+})
+
 test('every UI string has an English and a Thai translation with the same placeholders', () => {
   const keys = uiKeys()
   assert.ok(keys.size > 300, `found only ${keys.size} t() keys`)

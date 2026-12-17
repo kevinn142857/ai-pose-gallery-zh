@@ -34,9 +34,17 @@ function LoginButton() {
     }
   }
 
+  const label = t('用 {name} 登录', { name: settings.name })
+  // 设置页没有 header 容器，始终保留完整文案。顶栏在 @3xl 还会展开随机按钮和语言列表。
   return (
-    <Button variant="outline" size="sm" disabled={anselBusy} onClick={connect}>
-      {t('用 {name} 登录', { name: settings.name })}
+    <Button
+      variant="outline" size="sm" disabled={anselBusy} onClick={connect}
+      aria-label={label} title={label}
+      className="@max-sm/header:-ml-1 @max-sm/header:-mr-2 @max-4xl/header:px-1 @max-4xl/header:text-xs"
+    >
+      <span className="hidden @max-sm/header:inline">{settings.name}</span>
+      <span className="hidden @sm/header:@max-4xl/header:inline">{t('{name} 登录', { name: settings.name })}</span>
+      <span className="@max-4xl/header:hidden">{label}</span>
     </Button>
   )
 }
@@ -60,36 +68,34 @@ export function AnselAccount() {
 
   if (!settings) return null
   const identity = anselIdentity(apiConfig.providers.gpt)
+  if (!identity) return <LoginButton />
+
   return (
-    <div className="ansel-account ml-auto flex max-w-full">
-      {identity ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="gap-1.5 px-1.5" title={identity.name}>
-              <Avatar size="sm" aria-hidden="true">
-                <AvatarFallback className="bg-primary text-primary-foreground">
-                  {Array.from(identity.name)[0]}
-                </AvatarFallback>
-              </Avatar>
-              <span className="max-w-[min(8rem,22cqw)] truncate">{identity.name}</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
-            {identity.email && (
-              <>
-                <DropdownMenuLabel className="font-normal text-muted-foreground [overflow-wrap:anywhere]">
-                  {identity.email}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onSelect={() => updateApiConfig(disconnectAnsel)}>
-              <LogOutIcon /> {t('退出登录')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : <LoginButton />}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost" size="icon-sm" aria-label={identity.name} title={identity.name}
+          className="@4xl/header:w-auto @4xl/header:gap-1.5 @4xl/header:px-1.5"
+        >
+          <Avatar size="sm" aria-hidden="true">
+            <AvatarFallback className="bg-primary text-primary-foreground">
+              {Array.from(identity.name)[0]}
+            </AvatarFallback>
+          </Avatar>
+          <span className="hidden max-w-32 truncate @4xl/header:inline">{identity.name}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
+        <DropdownMenuLabel className="[overflow-wrap:anywhere]">
+          <div className="text-sm text-foreground">{identity.name}</div>
+          {identity.email && <div className="font-normal">{identity.email}</div>}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => updateApiConfig(disconnectAnsel)}>
+          <LogOutIcon /> {t('退出登录')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

@@ -7,12 +7,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* 仅挂载账号入口时允许窄屏顶栏换行。 */
-header:has(> .ansel-account) {
-    flex-wrap: wrap;
-    padding-block: 0.5rem;
-}
-
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Inter Variable', 'Noto Sans Thai Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
