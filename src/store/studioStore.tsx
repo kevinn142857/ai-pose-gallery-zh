@@ -1,5 +1,6 @@
 import { PIXAI_MODEL, PixAiRejectedError, PixAiTerminalError, resumePixAiTask, } from '@/services/pixai'
 import { DEFAULT_API_CONFIG, mergeStoredConfig, shouldEnableProxyByDefault } from './studioConfig'
+import { gptEndpointPatch } from '@/services/anselConnect'
 import { migrateActiveTask, taskHistoryId, type ActiveTask } from '@/lib/generationTask'
 import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from '@/lib/notifications'
@@ -98,7 +99,7 @@ interface StudioContextValue {
   clearRecipe: () => void
   randomizeRecipe: (pools: { portraits?: PortraitItem[]; costumes?: CostumeItem[]; poses?: PoseItem[] }) => void
   randomizeSlot: (slot: ReferenceSlot, scope: RandomScope, pools: ReferencePools, expectedId?: string | null) => void
-  updateApiConfig: (patch: Partial<ApiConfig>) => void
+  updateApiConfig: (patch: Partial<ApiConfig> | ((prev: ApiConfig) => ApiConfig)) => void
   updateProviderConfig: (provider: ImageProviderId, patch: Partial<ProviderEndpointConfig>) => void
   updatePixAiParams: (patch: Partial<PixAiParams>) => void
   updateGptParams: (patch: Partial<GptParams>) => void
@@ -410,11 +411,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     toast.success(t('已更换{slot}，其他参考保持不变', { slot: t({ portrait: '人像', costume: '服装', pose: '姿势' }[slot]) }))
   }
 
-  const updateApiConfig = (patch: Partial<ApiConfig>) => {
+  const updateApiConfig: StudioContextValue['updateApiConfig'] = (patch) => {
     setApiConfig((prev) => {
+      if (typeof patch === 'function') return patch(prev)
       const next = { ...prev, ...patch }
       if (patch.activeProvider && patch.useProxy === undefined) {
-        next.useProxy = shouldEnableProxyByDefault(patch.activeProvider)
+        next.useProxy = (patch.activeProvider === 'gpt' && !!next.providers.gpt.anselConnected)
+          || shouldEnableProxyByDefault(patch.activeProvider)
       }
       return next
     })
@@ -427,7 +430,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         ...prev.providers,
         [provider]: {
           ...prev.providers[provider],
-          ...patch,
+          ...(provider === 'gpt' ? gptEndpointPatch(prev.providers.gpt, patch) : patch),
         },
       },
       ...(provider === 'pixai' && patch.model ? { pixaiParams: { ...prev.pixaiParams, mode: 'default' as const } } : {}),

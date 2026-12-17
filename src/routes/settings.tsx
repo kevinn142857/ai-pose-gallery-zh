@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { detectComfyUi, PROVIDER_META } from '@/services/aiGenerator'
 import { useStudio } from '@/store/studioStore'
 import type { ImagePassMode, ImageProviderId } from '@/types/gallery'
+import { AnselConnect } from '@/components/studio/AnselConnect'
 import { ComfyConnectionStatus } from '@/components/studio/ComfyConnectionStatus'
 import { COMFY_CONNECTION_LABELS } from '@/store/useComfyConnection'
 import { t } from '@/i18n'
@@ -141,6 +142,7 @@ function SettingsPage() {
           </div>
         }
       >
+        <AnselConnect />
         <Field
           label={pid === 'comfyui' ? t('ComfyUI 地址 (Base URL)') : 'Base URL'}
           hint={
@@ -245,6 +247,7 @@ function SettingsPage() {
                 {apiConfig.useProxy ? t('已启用（解决跨域限制）') : t('已关闭（浏览器直连）')}
               </span>
               <Switch
+                disabled={pid === 'gpt' && pCfg.anselConnected}
                 checked={apiConfig.useProxy}
                 onCheckedChange={(v) => updateApiConfig({ useProxy: v })}
               />

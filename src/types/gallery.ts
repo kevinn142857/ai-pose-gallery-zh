@@ -88,6 +88,7 @@ export interface RecipeState {
 export type ImageProviderId = 'gemini' | 'gpt' | 'qwen' | 'doubao' | 'comfyui' | 'pixai'
 
 export interface ProviderEndpointConfig {
+  anselConnected?: boolean
   baseUrl: string
   apiKey: string
   model: string
