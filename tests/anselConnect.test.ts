@@ -85,7 +85,7 @@ test('SDK 三类请求均经 /api/proxy 转发，仅向白名单内的目标发�
   const browser = {
     location,
     history: { replaceState(_state: unknown, _unused: string, url: string) { location.href = url } },
-    sessionStorage: {
+    localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => { storage.set(key, value) },
       removeItem: (key: string) => { storage.delete(key) },

@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@ansel/connect':
-        specifier: file:vendor/ansel-connect-0.1.0.tgz
-        version: file:vendor/ansel-connect-0.1.0.tgz
+        specifier: file:vendor/ansel-connect-0.1.1.tgz
+        version: file:vendor/ansel-connect-0.1.1.tgz
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
@@ -93,9 +93,9 @@ importers:
 
 packages:
 
-  '@ansel/connect@file:vendor/ansel-connect-0.1.0.tgz':
-    resolution: {integrity: sha512-2sxhdAjh9yAXRbARRtobn/h/DTUUhyTvxNe/31Uz7Hh8fb0m38U/vRngVOP7dZTzkqUoH0CkQFkNCEhRto/wWQ==, tarball: file:vendor/ansel-connect-0.1.0.tgz}
-    version: 0.1.0
+  '@ansel/connect@file:vendor/ansel-connect-0.1.1.tgz':
+    resolution: {integrity: sha512-Q2Mv9GuvkC29wXck9FMBFKGkqQXmfSilX3CEU1EHtYUKSIeuWz9nVdLq3oaIvkIhniM0ZfTwXORGaI+12zA8/w==, tarball: file:vendor/ansel-connect-0.1.1.tgz}
+    version: 0.1.1
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -3024,7 +3024,7 @@ packages:
 
 snapshots:
 
-  '@ansel/connect@file:vendor/ansel-connect-0.1.0.tgz': {}
+  '@ansel/connect@file:vendor/ansel-connect-0.1.1.tgz': {}
 
   '@babel/code-frame@7.29.7':
     dependencies:
