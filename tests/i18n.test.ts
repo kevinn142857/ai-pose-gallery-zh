@@ -59,7 +59,7 @@ test('compact sign-in labels keep the provider name and shorten the full action 
 
 test('素材出处、分发方式及服装来源筛选项均有英文和泰文翻译', () => {
   const keys = [
-    '素材出处', '图片随站分发', '图片从原站在线加载', '许可或使用说明原文：未找到',
+    '素材出处', '图片随站分发', '图片从原站在线加载', '版权归原作者所有', '基于 ai-pose-gallery-zh',
     ...COSTUME_SOURCES.flatMap(({ label, notice }) => [label, notice]),
   ]
   for (const lang of LANGS) {

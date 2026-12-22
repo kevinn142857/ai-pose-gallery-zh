@@ -7,8 +7,12 @@
     "enabled": true
   },
   "previews": {},
-  // 可选环境变量：通过 `cf workers secrets update PROXY_ALLOWED_ORIGINS --worker ai-pose-gallery-zh --text "https://..." --type secret_text`
-  // 或在 Cloudflare 控制台 Variables and Secrets 中配置 PROXY_ALLOWED_ORIGINS（支持逗号分隔的精确域名或 https://*.openai.com 泛子域名）
+  // 自定义域名格式示例，实际域名在 Cloudflare 后台绑定，不入库。
+  // "routes": [{ "pattern": "pose.example.com", "custom_domain": true }],
+  // 构建时在后台填写 VITE_ANSEL_CLIENT_ID、VITE_ANSEL_LOGIN_URL、VITE_ANSEL_API_URL、
+  // VITE_ANSEL_NAME（可选）和 VITE_SITE_URL。VITE_ 变量公开可见，不能存密钥。
+  // Worker 运行时在后台配置 PROXY_ALLOWED_ORIGINS，只追加 Ansel 账号和网关的精确 HTTPS 来源。
+  // 不声明 vars。发布时保留后台变量，命令见 docs/上线说明.md。
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

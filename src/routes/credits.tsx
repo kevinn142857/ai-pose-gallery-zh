@@ -57,10 +57,10 @@ function CreditsPage() {
               </h3>
               <p>{source.author} · {source.images}</p>
               <p>
-                {'note' in source && <>{source.note} · </>}
                 {'license' in source ? (
                   <a href={source.license} target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">{source.label}</a>
-                ) : t('许可或使用说明原文：未找到')}
+                ) : t('版权归原作者所有')}
+                {'note' in source && <> · {source.note}</>}
               </p>
             </div>
           ))}

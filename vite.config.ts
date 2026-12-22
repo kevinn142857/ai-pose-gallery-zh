@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { handleProxy as forwardProxy } from './functions/api/proxy.ts'
+import { renderSiteTemplate, siteOrigin } from './scripts/siteMetadata.ts'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import tailwindcss from '@tailwindcss/vite'
@@ -25,7 +26,8 @@ const MIME: Record<string, string> = {
 // 2. 提供 /api/proxy 同源转发接口，解决 DashScope (Qwen) / 火山方舟 (Doubao) 官方接口的浏览器 CORS 限制
 function localAssetsAndProxyPlugin(): Plugin {
   const rootDir = import.meta.dirname
-  const prefixes = ['/data/', '/thumbs/', '/img/', '/og-cover.jpg', '/robots.txt', '/sitemap.xml']
+  let origin = ''
+  const prefixes = ['/data/', '/thumbs/', '/img/', '/og-cover.jpg']
 
   const handleProxy = async (req: any, res: any) => {
     try {
@@ -68,6 +70,16 @@ function localAssetsAndProxyPlugin(): Plugin {
       return
     }
     const ext = path.extname(filePath).toLowerCase()
+    if (decoded === '/robots.txt' || decoded === '/sitemap.xml') {
+      if (!origin && decoded === '/sitemap.xml') {
+        res.statusCode = 404
+        res.end()
+        return
+      }
+      res.setHeader('Content-Type', MIME[ext])
+      res.end(renderSiteTemplate(fs.readFileSync(filePath, 'utf8'), origin))
+      return
+    }
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream')
     res.setHeader('Cache-Control', 'public, max-age=3600')
     fs.createReadStream(filePath).pipe(res)
@@ -75,7 +87,16 @@ function localAssetsAndProxyPlugin(): Plugin {
 
   return {
     name: 'local-assets-and-proxy-plugin',
+    configResolved(config) {
+      origin = siteOrigin(config.env.VITE_SITE_URL)
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => renderSiteTemplate(html, origin),
+    },
     configureServer(server) {
+      // 只有开发服务器读取模板。预览时直接使用 dist 里按构建环境生成的文件。
+      prefixes.push('/robots.txt', '/sitemap.xml')
       server.middlewares.use(serve)
     },
     configurePreviewServer(server) {

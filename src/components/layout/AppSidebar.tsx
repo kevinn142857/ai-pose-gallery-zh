@@ -94,7 +94,7 @@ export function AppSidebar() {
                 className="text-xs text-muted-foreground"
               >
                 <ExternalLinkIcon className="size-3.5" />
-                <span>GitHub · @anhao_ai</span>
+                <span>{t('基于 ai-pose-gallery-zh')}</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>

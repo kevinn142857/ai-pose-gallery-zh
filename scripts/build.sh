@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 构建 Cloudflare Pages 需要的发布目录 dist/（React + Vite + 静态图片数据）。
+# 构建 Cloudflare Workers 静态资源目录 dist/（前端、站点索引和图库）。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -18,7 +18,8 @@ else
   npm run build
 fi
 
-cp -R _headers robots.txt sitemap.xml og-cover.jpg data thumbs img dist/
+node --import tsx scripts/buildSiteFiles.ts
+cp -R _headers og-cover.jpg data thumbs img dist/
 
 echo "dist ready:"
 du -sh dist
