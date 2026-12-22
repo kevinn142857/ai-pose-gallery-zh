@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Section } from '@/components/common/FormSection'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Badge } from '@/components/ui/badge'
-import { t, tn } from '@/i18n'
+import { formatNumber, t, tn } from '@/i18n'
 import { CHARADB_NOTICE_URL } from '@/lib/charadb'
 import { COSTUME_SITES } from '@/lib/costumeSources'
 
@@ -19,7 +19,7 @@ function GuidePage() {
       <Section title={t('角色合成流程')} className="@lg/section:grid-cols-3">
         <div className="rounded-2xl bg-background p-4">
           <Badge>{t('1. 人像')}</Badge>
-          <h3 className="mt-2 text-sm font-semibold">{t('人像颜值库 (1,499)')}</h3>
+          <h3 className="mt-2 text-sm font-semibold">{t('人像颜值库')} ({formatNumber(__GALLERY_STATS__.portraits)})</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {t('挑选五官与发型参考，或在合成台直接上传自定义人像图，锁定角色面部特征。')}
           </p>
@@ -27,15 +27,15 @@ function GuidePage() {
 
         <div className="rounded-2xl bg-background p-4">
           <Badge>{t('2. 服装')}</Badge>
-          <h3 className="mt-2 text-sm font-semibold">{t('服装穿搭库 (3,224)')}</h3>
+          <h3 className="mt-2 text-sm font-semibold">{t('服装穿搭库')} ({formatNumber(__GALLERY_STATS__.costumes)})</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t('按全部 / 现实 / 二次元及来源、分类、标签挑选；含ギア写实 1,407 套、Shisei 中国历代 57 套（227 视角）、ギア动漫 1,320 套与 CharaDB 二次元 440 套。')}
+            {t('按全部 / 现实 / 二次元及来源、分类、标签挑选。')}
           </p>
         </div>
 
         <div className="rounded-2xl bg-background p-4">
           <Badge>{t('3. 姿势 + 附图')}</Badge>
-          <h3 className="mt-2 text-sm font-semibold">{t('动作姿势库 (1,439)')}</h3>
+          <h3 className="mt-2 text-sm font-semibold">{t('动作姿势库')} ({formatNumber(__GALLERY_STATS__.poseImages)})</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {t('挑选 5 视角 3D 素体白模或深度图（Depth），结合云端 API 或本地 ComfyUI 一键生成角色立绘。')}
           </p>
@@ -51,12 +51,7 @@ function GuidePage() {
             {t('。严禁使用本工具生成、制作或传播任何违反法律法规、淫秽色情、暴力违禁内容，严禁未经他人明确授权上传真实人物照片进行换脸或深伪合成（Deepfake）等侵犯他人肖像权、隐私权与名誉权的行为。')}
           </p>
           <p>
-            <strong className="text-foreground">{t('2. NSFW（18+）敏感内容提示：')}</strong>
-            {t('图库中包含部分成人向 3D 素体姿势（全身单人・性感系、双人缠绵）与内衣/性感穿搭参考，旨在服务绘画与动作设计练习。系统默认开启「安全模式 (SFW)」屏蔽上述分类，')}
-            <strong className="text-rose-600 dark:text-rose-400">{t('未满 18 周岁的未成年人严禁关闭安全模式或访问相关内容')}</strong>{t('。')}
-          </p>
-          <p>
-            <strong className="text-foreground">{t('3. 隐私保护与使用者责任归属：')}</strong>
+            <strong className="text-foreground">{t('2. 隐私保护与使用者责任归属：')}</strong>
             {t('本工作台为纯前端本地应用，所有 AI 生图请求均由使用者自行配置的云端 API Key 或使用者本机 ComfyUI 环境直接执行，平台不收集、不存储任何用户上传的图片或生成结果。')}
             <strong className="text-foreground">{t('因使用者违规使用或不当传播所产生的一切法律责任，均由使用者本人独立承担，与本项目及维护者无关。')}</strong>
           </p>
@@ -77,7 +72,7 @@ function GuidePage() {
           </p>
           <p>
             <strong className="text-foreground">{t('• 二次元服装来源：')}</strong>
-            {tn('440 套二次元服装源自 {charadb}（标签与名称遵循 CC0，图片从原站在线加载，仅供学习与生图参考，禁止用于真人/未成年人或将原图二次分发，详见 {license}）。', {
+            {tn('部分二次元服装源自 {charadb}（标签与名称遵循 CC0，图片从原站在线加载，仅供学习与生图参考，禁止用于真人/未成年人或将原图二次分发，详见 {license}）。', {
               charadb: <a className="underline hover:text-foreground" href={COSTUME_SITES.charadb} target="_blank" rel="noopener noreferrer">たき AI · CharaDB</a>,
               license: <a className="underline hover:text-foreground" href={CHARADB_NOTICE_URL} target="_blank" rel="noopener noreferrer">{t('原作者说明')}</a>,
             })}

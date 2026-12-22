@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { QueryClient } from '@tanstack/react-query'
 import { renderSiteTemplate, siteOrigin } from '../scripts/siteMetadata'
 
 function render(file: string, origin: string) {
@@ -45,12 +46,21 @@ test('拒绝非 HTTPS、带路径、凭据或查询参数的站点配置', () =>
   }
 })
 
-test('首页描述的数字在构建时按图库数据计算，模板里不留占位符', async () => {
+test('首页描述与前端过滤、分组及汇总一致，模板里不留占位符', async (t) => {
   const { renderStats, siteStats } = await import('../scripts/siteStats')
   const stats = siteStats(new URL('..', import.meta.url).pathname)
   assert.equal(stats.total, stats.poseImages + stats.costumes + stats.portraits)
-  const { buildPoseGroups } = await import('../src/api/gallery')
-  const poses = buildPoseGroups(JSON.parse(readFileSync(new URL('../data/pose-zh.json', import.meta.url), 'utf8')))
+  // 直接给前端查询返回未过滤的原始数据，检验运行时也会执行排除规则。
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    new Response(readFileSync(new URL('..' + url, import.meta.url), 'utf8')))
+  const { posesQuery, costumesQuery, portraitsQuery } = await import('../src/api/gallery')
+  const client = new QueryClient()
+  const poses = await client.fetchQuery(posesQuery)
+  const costumes = await client.fetchQuery(costumesQuery)
+  const portraits = await client.fetchQuery(portraitsQuery)
+  assert.equal(stats.costumes, costumes.length)
+  assert.equal(stats.portraits, portraits.length)
+  assert.equal(stats.total, poses.items.length + costumes.length + portraits.length)
   assert.equal(stats.poseGroups, poses.groups.length)
   assert.equal(stats.poseImages, poses.items.length)
   const html = renderStats(render('index.html', ''), stats)

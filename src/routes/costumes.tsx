@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '@/lib/notifications'
-import { costumesQuery, isNsfwCostume, isNsfwCostumeCategory } from '@/api/gallery'
+import { costumesQuery, isNsfwCostumeCategory } from '@/api/gallery'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -65,7 +65,7 @@ function CostumeThumbnail({ item, onOpen, picked, onToggle }: { item: CostumeIte
 
 function CostumesPage() {
   const { data: costumes } = useSuspenseQuery(costumesQuery)
-  const { recipe, toggleCostume, safeMode, requestUnlockNsfw } = useStudio()
+  const { recipe, toggleCostume } = useStudio()
 
   const [source, setSource] = useState('all')
   const [view, setView] = useState({ itemId: '', id: 'front' })
@@ -76,13 +76,12 @@ function CostumesPage() {
   const [shown, setShown] = useState(60)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
 
-  const activeCategory = safeMode && category && isNsfwCostumeCategory(category) ? '' : category
+  const activeCategory = isNsfwCostumeCategory(category) ? '' : category
 
   const baseCostumes = useMemo(
-    () => costumes.filter((x) => (source === 'all' || costumeSourceId(x) === source) && (kind === '全部' || (x.一级分类 || '现实') === kind) && (!safeMode || !isNsfwCostume(x))),
-    [costumes, safeMode, kind, source]
+    () => costumes.filter((x) => (source === 'all' || costumeSourceId(x) === source) && (kind === '全部' || (x.一级分类 || '现实') === kind)),
+    [costumes, kind, source]
   )
-  const hiddenNsfwCount = costumes.filter((x) => (source === 'all' || costumeSourceId(x) === source) && (kind === '全部' || (x.一级分类 || '现实') === kind) && isNsfwCostume(x)).length
   const activeTag = tag === 'all' || baseCostumes.some((x) => (!activeCategory || x.分类 === activeCategory) && x.标签.includes(tag)) ? tag : 'all'
 
   const categories = useMemo(
@@ -161,7 +160,6 @@ function CostumesPage() {
         </button>
         {categories.map((c) => {
           const cnt = baseCostumes.filter((x) => x.分类 === c).length
-          const isNsfw = isNsfwCostumeCategory(c)
           return (
             <button
               key={c}
@@ -176,25 +174,10 @@ function CostumesPage() {
                 activeCategory === c ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
               )}
             >
-              {term(c)} ({cnt}){isNsfw ? ' · 18+' : ''}
+              {term(c)} ({cnt})
             </button>
           )
         })}
-        {safeMode && hiddenNsfwCount > 0 && (
-          <button
-            type="button"
-            onClick={() =>
-              requestUnlockNsfw(() => {
-                setCategory('')
-                setTag('all')
-                setShown(60)
-              })
-            }
-            className="shrink-0 rounded-full border border-dashed border-rose-500/40 bg-rose-500/5 px-3.5 py-1.5 text-sm font-medium text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400"
-          >
-            🔒 {t('解锁 18+ 敏感服装')} ({hiddenNsfwCount})
-          </button>
-        )}
       </div>
 
       {/* 搜索与单品筛选栏 */}

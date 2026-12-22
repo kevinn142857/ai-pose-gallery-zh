@@ -19,8 +19,10 @@ else
 fi
 
 node --import tsx scripts/buildSiteFiles.ts
-cp -R _headers og-cover.jpg data thumbs img dist/
+node --import tsx scripts/buildGallery.ts
+cp _headers og-cover.jpg dist/
+node --import tsx scripts/verifyGallery.ts
 
-echo "dist ready:"
+echo "dist 构建完成"
 du -sh dist
 find dist -type f | wc -l

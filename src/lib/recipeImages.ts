@@ -1,4 +1,4 @@
-import type { CostumeItem, PortraitItem, PoseItem, RecipeState } from '@/types/gallery'
+import type { CostumeItem, PortraitItem, PoseItem, RecipeState } from '../types/gallery.ts'
 
 export function referenceImageUrl(src: string): string {
   return /^(data:|blob:|https?:\/\/|\/)/i.test(src) ? src : `/${src}`

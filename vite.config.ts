@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { handleProxy as forwardProxy } from './functions/api/proxy.ts'
 import { renderSiteTemplate, siteOrigin } from './scripts/siteMetadata.ts'
+import { readGallery } from './scripts/galleryAssets.ts'
 import { renderStats, siteStats } from './scripts/siteStats.ts'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -11,7 +12,6 @@ import { defineConfig, type Plugin } from 'vite'
 
 const MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
-  '.csv': 'text/csv; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
@@ -23,12 +23,13 @@ const MIME: Record<string, string> = {
 }
 
 // 开发与预览时：
-// 1. 直接挂载仓库根目录下的 data/、thumbs/、img/，避免拷贝 6.8 GB 素材
+// 1. 使用与构建相同的过滤结果，仅提供白名单内的图库素材
 // 2. 提供 /api/proxy 同源转发接口，解决 DashScope (Qwen) / 火山方舟 (Doubao) 官方接口的浏览器 CORS 限制
-function localAssetsAndProxyPlugin(): Plugin {
-  const rootDir = import.meta.dirname
+export function localAssetsAndProxyPlugin(rootDir = import.meta.dirname): Plugin {
+  const gallery = readGallery(rootDir)
+  const stats = siteStats(rootDir, gallery)
   let origin = ''
-  const prefixes = ['/data/', '/thumbs/', '/img/', '/og-cover.jpg']
+  const staticFiles = new Set(['/og-cover.jpg'])
 
   const handleProxy = async (req: any, res: any) => {
     try {
@@ -59,15 +60,31 @@ function localAssetsAndProxyPlugin(): Plugin {
       void handleProxy(req, res)
       return
     }
-    const decoded = decodeURIComponent(rawUrl)
-    if (!prefixes.some((p) => decoded === p || decoded.startsWith(p))) {
-      return next()
+    let decoded: string
+    try {
+      decoded = path.posix.normalize(decodeURIComponent(rawUrl).replaceAll('\\', '/'))
+    } catch {
+      res.statusCode = 400
+      res.end()
+      return
     }
-    const filePath = path.join(rootDir, decoded)
-    if (!filePath.startsWith(rootDir + path.sep) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    // 同时拦住 Vite 的文件系统路径，避免未收录的文件落到默认静态中间件。
+    if (decoded.startsWith('/@fs/')) {
+      decoded = '/' + path.relative(rootDir, path.resolve('/', decoded.slice(5)))
+    }
+    const file = decoded.slice(1)
+    const body = gallery.json.get(file)
+    if (body !== undefined) {
+      res.setHeader('Content-Type', MIME['.json'])
+      res.setHeader('Cache-Control', 'no-store')
+      res.end(body)
+      return
+    }
+    if (!staticFiles.has(decoded) && !/^\/(data|thumbs|img)\//i.test(decoded)) return next()
+    const filePath = path.join(rootDir, file)
+    if ((!staticFiles.has(decoded) && !gallery.images.has(file)) || !fs.existsSync(filePath)) {
       res.statusCode = 404
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8')
-      res.end('Asset not found')
+      res.end()
       return
     }
     const ext = path.extname(filePath).toLowerCase()
@@ -82,22 +99,23 @@ function localAssetsAndProxyPlugin(): Plugin {
       return
     }
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream')
-    res.setHeader('Cache-Control', 'public, max-age=3600')
+    res.setHeader('Cache-Control', 'no-store')
     fs.createReadStream(filePath).pipe(res)
   }
 
   return {
     name: 'local-assets-and-proxy-plugin',
+    config: () => ({ define: { __GALLERY_STATS__: JSON.stringify(stats) } }),
     configResolved(config) {
       origin = siteOrigin(config.env.VITE_SITE_URL)
     },
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => renderStats(renderSiteTemplate(html, origin), siteStats(rootDir)),
+      handler: (html) => renderStats(renderSiteTemplate(html, origin), stats),
     },
     configureServer(server) {
       // 只有开发服务器读取模板。预览时直接使用 dist 里按构建环境生成的文件。
-      prefixes.push('/robots.txt', '/sitemap.xml')
+      staticFiles.add('/robots.txt').add('/sitemap.xml')
       server.middlewares.use(serve)
     },
     configurePreviewServer(server) {

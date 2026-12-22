@@ -1,31 +1,16 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
+import { readGallery } from './galleryAssets.ts'
+import type { SiteStats } from '../src/types/siteStats.d.ts'
 
-// 构建时按 data/ 里的图库数据计算首页描述用到的数字，与首页统计卡片的口径一致。
-const COSTUME_FILES = ['costume-zh.json', 'costume-anime-zh.json', 'costume-gia-anime-zh.json', 'costume-shisei-zh.json']
+export type { SiteStats }
 
-interface PoseRow {
-  id: string
-  体系: string
-  姿势编号?: string
-}
-
-export interface SiteStats {
-  total: number
-  poseImages: number
-  poseGroups: number
-  costumes: number
-  portraits: number
-}
-
-export function siteStats(root: string): SiteStats {
-  const read = (file: string): unknown[] => JSON.parse(readFileSync(path.join(root, 'data', file), 'utf8'))
-  const poses = read('pose-zh.json') as PoseRow[]
+export function siteStats(root: string, gallery = readGallery(root)): SiteStats {
+  const { poses, costumes, portraits, images, kept } = gallery
   // 分组口径同 src/api/gallery.ts 的 buildPoseGroups，测试里核对两者一致。
   const poseGroups = new Set(poses.map((x) => `${x.体系}|${x.姿势编号 || x.id}`)).size
-  const costumes = COSTUME_FILES.reduce((sum, file) => sum + read(file).length, 0)
-  const portraits = read('portrait-zh.json').length
-  return { total: poses.length + costumes + portraits, poseImages: poses.length, poseGroups, costumes, portraits }
+  return {
+    total: kept, poseImages: poses.length, poseGroups, costumes: costumes.length,
+    portraits: portraits.length, localImages: images.size,
+  }
 }
 
 export function renderStats(source: string, stats: SiteStats): string {

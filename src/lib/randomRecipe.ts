@@ -4,7 +4,7 @@ export type ReferenceSlot = 'portrait' | 'costume' | 'pose'
 export type RandomScope = 'similar' | 'all'
 export interface ReferencePools { portraits?: PortraitItem[]; costumes?: CostumeItem[]; poses?: PoseItem[] }
 
-/** Pools are already filtered by the current safety setting. */
+/** 调用方已按图库规则过滤候选条目。 */
 export function randomSlot(recipe: RecipeState, slot: ReferenceSlot, scope: RandomScope, pools: ReferencePools, useDepth: boolean): RecipeState | null {
   const current = recipe[slot]
   if (scope === 'similar' && current?.source === 'upload') return null

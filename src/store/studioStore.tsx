@@ -4,17 +4,7 @@ import { gptEndpointPatch } from '@/services/anselConnect'
 import { migrateActiveTask, taskHistoryId, type ActiveTask } from '@/lib/generationTask'
 import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from '@/lib/notifications'
-import { isNsfwCostume, isNsfwPose } from '@/api/gallery'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { filterGalleryItems, filterRecipe, filterSnapshot } from '@/api/contentPolicy'
 import { useComfyConnection, type ComfyConnectionState } from './useComfyConnection'
 import { idbRead, idbWrite } from '@/lib/idbStorage'
 import { parseParameterWorkflow, workflowIdentity } from '@/lib/comfyWorkflowParameters'
@@ -48,7 +38,7 @@ import type {
   QwenParams,
   RecipeState,
 } from '@/types/gallery'
-import { costumeName, portraitStyle, poseName, t, term, tn } from '@/i18n'
+import { costumeName, portraitStyle, poseName, t, term } from '@/i18n'
 
 const CFG_KEY = 'pose_atlas_api_config_v3'
 const RECIPE_KEY = 'pose_atlas_recipe_v3'
@@ -71,9 +61,6 @@ interface StudioContextValue {
   anselBusy: boolean
   setAnselBusy: (busy: boolean) => void
   history: GenerationHistoryItem[]
-  safeMode: boolean
-  toggleSafeMode: () => void
-  requestUnlockNsfw: (onUnlocked?: () => void) => void
   poseDepthMode: boolean
   setPoseDepthMode: (val: boolean) => void
   toggleRecipePoseDepth: () => void
@@ -121,7 +108,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(RECIPE_KEY)
       if (!raw) return { portrait: null, costume: null, pose: null, extraImages: [] }
-      const parsed = JSON.parse(raw)
+      const parsed = filterRecipe(JSON.parse(raw))
       return {
         portrait: parsed.portrait ?? null,
         costume: parsed.costume ?? null,
@@ -146,7 +133,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<GenerationHistoryItem[]>(() => {
     try {
       const raw = localStorage.getItem(HISTORY_KEY)
-      return raw ? JSON.parse(raw) : []
+      return raw ? JSON.parse(raw).map(filterSnapshot) : []
     } catch {
       return []
     }
@@ -155,31 +142,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [comfyConnectionVisible, setComfyConnectionVisible] = useState(false)
   const { comfyConnection, checkComfyConnection } = useComfyConnection(apiConfig.providers.comfyui.baseUrl, apiConfig.providers.comfyui.apiKey, comfyConnectionVisible && apiConfig.activeProvider === 'comfyui')
 
-  const [safeMode, setSafeMode] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(SAFE_MODE_KEY)
-      return raw === null ? true : raw !== 'false'
-    } catch {
-      return true
-    }
-  })
-  const [ageGateOpen, setAgeGateOpen] = useState(false)
-  const pendingUnlockCbRef = useRef<(() => void) | null>(null)
   const [poseDepthMode, setPoseDepthModeState] = useState<boolean>(() => Boolean(recipe.pose?.useDepth))
-  const randomContext = useRef({ recipe, safeMode, poseDepthMode })
-  useEffect(() => { randomContext.current = { recipe, safeMode, poseDepthMode } }, [recipe, safeMode, poseDepthMode])
+  const randomContext = useRef({ recipe, poseDepthMode })
+  useEffect(() => { randomContext.current = { recipe, poseDepthMode } }, [recipe, poseDepthMode])
 
   // 提升到根部 Provider 的生成状态，路由切换不会卸载或中断
   const [customPrompt, setCustomPrompt] = useState<string | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string>(() => {
-    try {
-      const raw = localStorage.getItem(HISTORY_KEY)
-      const list = raw ? JSON.parse(raw) : []
-      return list[0]?.imageUrl || ''
-    } catch {
-      return ''
-    }
-  })
+  const [previewUrl, setPreviewUrl] = useState(history[0]?.imageUrl || '')
   const [isGenerating, setIsGenerating] = useState(false)
   const [generatingModel, setGeneratingModel] = useState('')
   const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null)
@@ -194,14 +163,16 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   // 从 IndexedDB 异步恢复大容量历史记录与含附图的配方
   useEffect(() => {
+    try { localStorage.removeItem(SAFE_MODE_KEY) } catch {}
     let active = true
     Promise.all([
       idbRead<RecipeState>(RECIPE_KEY),
       idbRead<GenerationHistoryItem[]>(HISTORY_KEY),
       idbRead<ActiveTask | null>(TASK_KEY),
-    ]).then(([savedRecipe, savedHistory, savedTask]) => {
+    ]).then(([storedRecipe, savedHistory, savedTask]) => {
       if (!active) return
-      if (savedRecipe) {
+      if (storedRecipe) {
+        const savedRecipe = filterRecipe(storedRecipe)
         if (savedRecipe.pose?.useDepth !== undefined) {
           setPoseDepthModeState(Boolean(savedRecipe.pose.useDepth))
         }
@@ -215,11 +186,11 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         })
       }
       if (Array.isArray(savedHistory)) {
-        historyRef.current = savedHistory
-        setHistory(savedHistory)
+        historyRef.current = savedHistory.map(filterSnapshot)
+        setHistory(historyRef.current)
         setPreviewUrl((prev) => prev || savedHistory[0]?.imageUrl || '')
       }
-      const restoredTask = savedTask ? migrateActiveTask(savedTask) : null
+      const restoredTask = savedTask ? migrateActiveTask(filterSnapshot(savedTask)) : null
       activeTaskRef.current = restoredTask
       setActiveTask(restoredTask)
       setIdbHydrated(true)
@@ -246,39 +217,6 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(CFG_KEY, JSON.stringify(apiConfig))
     } catch {}
   }, [apiConfig])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SAFE_MODE_KEY, String(safeMode))
-    } catch {}
-  }, [safeMode])
-
-  const requestUnlockNsfw = (onUnlocked?: () => void) => {
-    if (!safeMode) {
-      onUnlocked?.()
-      return
-    }
-    pendingUnlockCbRef.current = onUnlocked || null
-    setAgeGateOpen(true)
-  }
-
-  const confirmUnlockNsfw = () => {
-    setSafeMode(false)
-    setAgeGateOpen(false)
-    toast.success(t('已解锁 18+ 完整图库模式'))
-    const cb = pendingUnlockCbRef.current
-    pendingUnlockCbRef.current = null
-    cb?.()
-  }
-
-  const toggleSafeMode = () => {
-    if (safeMode) {
-      requestUnlockNsfw()
-    } else {
-      setSafeMode(true)
-      toast.success(t('已开启安全模式（已隐藏 18+ 敏感分类）'))
-    }
-  }
 
   const setPortrait = (portrait: PortraitItem | null) => setRecipe((r) => ({ ...r, portrait }))
   const setCostume = (costume: CostumeItem | null) => setRecipe((r) => ({ ...r, costume }))
@@ -376,8 +314,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }
 
   const randomizeRecipe = (pools: { portraits?: PortraitItem[]; costumes?: CostumeItem[]; poses?: PoseItem[] }) => {
-    const posePool = safeMode ? (pools.poses || []).filter((p) => !isNsfwPose(p)) : pools.poses || []
-    const costumePool = (pools.costumes || []).filter((c) => !c.source && c.一级分类 !== '二次元' && (!safeMode || !isNsfwCostume(c)))
+    const posePool = filterGalleryItems(pools.poses || [])
+    const costumePool = filterGalleryItems(pools.costumes || []).filter((c) => !c.source && c.一级分类 !== '二次元')
     const portraitPool = pools.portraits || []
 
     setRecipe((prev) => ({
@@ -392,7 +330,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         ? { ...posePool[Math.floor(Math.random() * posePool.length)], useDepth: poseDepthMode }
         : prev.pose,
     }))
-    toast.success(safeMode ? t('已随机抽取一套角色配方（安全模式）') : t('已随机抽取一套角色配方'))
+    toast.success(t('已随机抽取一套角色配方'))
   }
 
   const randomizeSlot = (slot: ReferenceSlot, scope: RandomScope, pools: ReferencePools, expectedId?: string | null) => {
@@ -403,8 +341,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     }
     const next = randomSlot(current.recipe, slot, scope, {
       ...pools,
-      costumes: (pools.costumes || []).filter((item) => !current.safeMode || !isNsfwCostume(item)),
-      poses: (pools.poses || []).filter((item) => !current.safeMode || !isNsfwPose(item)),
+      costumes: filterGalleryItems(pools.costumes || []),
+      poses: filterGalleryItems(pools.poses || []),
     }, current.poseDepthMode)
     if (!next) {
       toast.info(scope === 'similar' ? t('没有其他同类素材，可切到“全部”再试') : t('没有其他可用素材'))
@@ -627,9 +565,6 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         apiConfig,
         anselBusy, setAnselBusy,
         history,
-        safeMode,
-        toggleSafeMode,
-        requestUnlockNsfw,
         poseDepthMode,
         setPoseDepthMode,
         toggleRecipePoseDepth,
@@ -670,41 +605,6 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-
-      <AlertDialog open={ageGateOpen} onOpenChange={setAgeGateOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('🔞 年龄确认与免责声明（NSFW 18+）')}</AlertDialogTitle>
-            <AlertDialogDescription className="space-y-2 text-left leading-relaxed">
-              <span className="block">
-                {t('关闭「安全模式 (SFW)」后，图库将显示包含成人向艺术参考的敏感分类：')}
-              </span>
-              <span className="block rounded-lg bg-muted p-2.5 text-xs text-foreground">
-                • {tn('{lib}：全身单人・性感系（399 张）、双人缠绵（275 张）', { lib: <strong>{t('动作姿势库')}</strong> })}
-                <br />• {tn('{lib}：内衣・睡衣（199 套）、性感穿搭（140 套）', { lib: <strong>{t('服装穿搭库')}</strong> })}
-              </span>
-              <span className="block text-xs">
-                <strong>{t('免责声明')}</strong>{t('：')}
-                <br />1. {tn('{label}：未满 18 周岁的未成年人严禁关闭安全模式或浏览上述敏感分类。', { label: <strong>{t('年龄限制')}</strong> })}
-                <br />2. {tn('{label}：图库来源包括 ギア（@giaaibusi）、Shisei / wquguru 和 たき AI 的 CharaDB。CharaDB 图片禁止用于真人或未成年人，禁止再分发，首次使用须确认。', { label: <strong>{t('来源说明')}</strong> })}
-                <br />3. {tn('{label}：本工具与素材{rule}，使用者须自行承担一切法律责任。', { label: <strong>{t('合法使用')}</strong>, rule: <strong>{t('仅供 AI 绘画学习与合法艺术创作使用，严禁用于任何违法违规、色情传播或侵害他人肖像权（如未经授权的真人换脸）等用途')}</strong> })}
-              </span>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                pendingUnlockCbRef.current = null
-              }}
-            >
-              {t('保持安全模式')}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={confirmUnlockNsfw}>
-              {t('我已年满 18 岁并同意免责声明')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </StudioContext.Provider>
   )
 }

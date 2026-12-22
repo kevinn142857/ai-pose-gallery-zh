@@ -2,9 +2,11 @@
 // - 中文文案直接写在源码中，同时作为翻译字典的 key；未翻译的文案自动回退为中文。
 // - 英文 / 泰文的界面文案在 src/i18n/locales/*.ts，数据标签在 data/i18n/<lang>/*.json（按原有 id 索引）。
 // - 发给图像模型的提示词始终使用原始数据，不受界面语言影响。
+import { poseKey } from '../api/contentPolicy'
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from 'react'
 import type { CostumeItem, PortraitItem, PoseGroup, PoseItem } from '@/types/gallery'
 
+export { poseKey }
 export const LANGS = ['zh', 'en', 'th'] as const
 export type Lang = (typeof LANGS)[number]
 export const DEFAULT_LANG: Lang = 'zh'
@@ -14,7 +16,7 @@ const HTML_LANG: Record<Lang, string> = { zh: 'zh-CN', en: 'en', th: 'th' }
 
 type Dict = Record<string, string>
 export interface DataLabels {
-  /** 姿势名称，key 为去掉角度后缀的姿势 id（如 full_sexy_P001） */
+  /** 姿势名称，key 为去掉角度后缀的姿势 id（如 full_single_P001） */
   poses: Dict
   /** 服装名称，key 为服装 id */
   costumes: Dict
@@ -123,10 +125,6 @@ export function t(zh: string, vars?: Record<string, string | number>): string {
 /** 数据词条（分类、体系、角度、标签、发长、发型等）。 */
 export function term(zh: string): string {
   return (zh && state.data.terms[zh]) || zh
-}
-
-export function poseKey(id: string): string {
-  return id.replace(/_(front|high|low|side|diag)$/, '')
 }
 
 export function poseName(item: PoseItem | PoseGroup): string {

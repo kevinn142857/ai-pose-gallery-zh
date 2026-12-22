@@ -1,34 +1,14 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { CostumeItem, PortraitItem, PoseGroup, PoseItem } from '@/types/gallery'
+import { COSTUME_FILES, filterGalleryItems, POSE_FILE, PORTRAIT_FILE } from './contentPolicy'
+export { isNsfwCostume, isNsfwCostumeCategory, isNsfwPose, isNsfwPoseSystem, NSFW_COSTUME_CATEGORIES, NSFW_POSE_SYSTEMS } from './contentPolicy'
 
 export const ANGLES = ['正面', '俯视', '仰视', '侧面', '斜侧'] as const
 
 export const PREFERRED_POSE_LINE_ORDER = [
   '全身单人・标准系',
   '上半身单人',
-  '全身单人・性感系',
-  '双人缠绵',
 ] as const
-
-export const NSFW_POSE_SYSTEMS = new Set(['全身单人・性感系', '双人缠绵'])
-export const NSFW_COSTUME_CATEGORIES = new Set(['内衣・睡衣', '性感穿搭'])
-
-export function isNsfwPoseSystem(system: string): boolean {
-  return NSFW_POSE_SYSTEMS.has(system)
-}
-
-export function isNsfwPose(item: PoseItem | PoseGroup): boolean {
-  const sys = '体系' in item ? item.体系 : item.system
-  return NSFW_POSE_SYSTEMS.has(sys)
-}
-
-export function isNsfwCostumeCategory(category: string): boolean {
-  return NSFW_COSTUME_CATEGORIES.has(category)
-}
-
-export function isNsfwCostume(item: CostumeItem): boolean {
-  return Boolean(item.敏感) || NSFW_COSTUME_CATEGORIES.has(item.分类)
-}
 
 export function buildPoseGroups(items: PoseItem[]): { items: PoseItem[]; groups: PoseGroup[]; lines: string[] } {
   const rawLines = [...new Set(items.map((x) => x.体系))]
@@ -78,10 +58,10 @@ export const posesQuery = queryOptions({
   queryKey: ['gallery', 'poses'],
   staleTime: Infinity,
   queryFn: async () => {
-    const res = await fetch('/data/pose-zh.json')
+    const res = await fetch(`/data/${POSE_FILE}`)
     if (!res.ok) throw new Error(`加载姿势数据失败: HTTP ${res.status}`)
     const data = (await res.json()) as PoseItem[]
-    return buildPoseGroups(data)
+    return buildPoseGroups(filterGalleryItems(data))
   },
 })
 
@@ -89,10 +69,10 @@ export const costumesQuery = queryOptions({
   queryKey: ['gallery', 'costumes'],
   staleTime: Infinity,
   queryFn: async () => {
-    const lists = await Promise.all(['/data/costume-zh.json', '/data/costume-anime-zh.json', '/data/costume-gia-anime-zh.json', '/data/costume-shisei-zh.json'].map(async (url) => {
-      const res = await fetch(url)
+    const lists = await Promise.all(COSTUME_FILES.map(async (file) => {
+      const res = await fetch(`/data/${file}`)
       if (!res.ok) throw new Error(`加载服装数据失败: HTTP ${res.status}`)
-      return (await res.json()) as CostumeItem[]
+      return filterGalleryItems((await res.json()) as CostumeItem[])
     }))
     return lists.flat()
   },
@@ -102,8 +82,8 @@ export const portraitsQuery = queryOptions({
   queryKey: ['gallery', 'portraits'],
   staleTime: Infinity,
   queryFn: async () => {
-    const res = await fetch('/data/portrait-zh.json')
+    const res = await fetch(`/data/${PORTRAIT_FILE}`)
     if (!res.ok) throw new Error(`加载人像数据失败: HTTP ${res.status}`)
-    return (await res.json()) as PortraitItem[]
+    return filterGalleryItems((await res.json()) as PortraitItem[])
   },
 })

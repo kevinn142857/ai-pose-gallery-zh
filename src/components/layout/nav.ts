@@ -33,9 +33,9 @@ export const navGroups: NavGroup[] = [
   {
     label: '三大参考图库',
     items: [
-      { title: '动作姿势库', to: '/poses', icon: PersonStandingIcon, badge: '1,439' },
-      { title: '服装穿搭库', to: '/costumes', icon: ShirtIcon, badge: '3,224' },
-      { title: '人像颜值库', to: '/portraits', icon: UserRoundIcon, badge: '1,499' },
+      { title: '动作姿势库', to: '/poses', icon: PersonStandingIcon, badge: __GALLERY_STATS__.poseImages.toLocaleString('zh-CN') },
+      { title: '服装穿搭库', to: '/costumes', icon: ShirtIcon, badge: __GALLERY_STATS__.costumes.toLocaleString('zh-CN') },
+      { title: '人像颜值库', to: '/portraits', icon: UserRoundIcon, badge: __GALLERY_STATS__.portraits.toLocaleString('zh-CN') },
     ],
   },
   {
