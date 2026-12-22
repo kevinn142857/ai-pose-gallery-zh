@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { detectLang, poseKey, t } from '../src/i18n'
 import en from '../src/i18n/locales/en'
 import th from '../src/i18n/locales/th'
+import { COSTUME_SOURCES } from '../src/lib/costumeSources'
 
 const root = join(import.meta.dirname, '..')
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(join(root, path), 'utf8')) as T
@@ -53,6 +54,16 @@ test('compact sign-in labels keep the provider name and shorten the full action 
     const fullLabel = dict[full].replace('{name}', name)
     assert.ok(shortLabel.includes(name), lang)
     assert.ok(shortLabel.length < fullLabel.length, lang)
+  }
+})
+
+test('素材出处、分发方式及服装来源筛选项均有英文和泰文翻译', () => {
+  const keys = [
+    '素材出处', '图片随站分发', '图片从原站在线加载', '许可或使用说明原文：未找到',
+    ...COSTUME_SOURCES.flatMap(({ label, notice }) => [label, notice]),
+  ]
+  for (const lang of LANGS) {
+    for (const key of keys) assert.ok(LOCALES[lang][key]?.trim(), `${lang}: ${key}`)
   }
 })
 

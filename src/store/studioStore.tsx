@@ -686,7 +686,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
               <span className="block text-xs">
                 <strong>{t('免责声明')}</strong>{t('：')}
                 <br />1. {tn('{label}：未满 18 周岁的未成年人严禁关闭安全模式或浏览上述敏感分类。', { label: <strong>{t('年龄限制')}</strong> })}
-                <br />2. {tn('{label}：原有图鉴素材来自 ギア（@giaaibusi）；二次元服装来自 たき AI · CharaDB，适用独立来源条件，禁止真人、未成年人用途及图片再分发，首次使用须确认。', { label: <strong>{t('来源说明')}</strong> })}
+                <br />2. {tn('{label}：图库来源包括 ギア（@giaaibusi）、Shisei / wquguru 和 たき AI 的 CharaDB。CharaDB 图片禁止用于真人或未成年人，禁止再分发，首次使用须确认。', { label: <strong>{t('来源说明')}</strong> })}
                 <br />3. {tn('{label}：本工具与素材{rule}，使用者须自行承担一切法律责任。', { label: <strong>{t('合法使用')}</strong>, rule: <strong>{t('仅供 AI 绘画学习与合法艺术创作使用，严禁用于任何违法违规、色情传播或侵害他人肖像权（如未经授权的真人换脸）等用途')}</strong> })}
               </span>
             </AlertDialogDescription>

@@ -3,6 +3,8 @@ import { Section } from '@/components/common/FormSection'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { t, tn } from '@/i18n'
+import { CHARADB_NOTICE_URL } from '@/lib/charadb'
+import { COSTUME_SITES } from '@/lib/costumeSources'
 
 export const Route = createFileRoute('/guide')({
   staticData: { title: '使用指南与免责声明' },
@@ -76,13 +78,13 @@ function GuidePage() {
           <p>
             <strong className="text-foreground">{t('• 二次元服装来源：')}</strong>
             {tn('440 套二次元服装源自 {charadb}（标签与名称遵循 CC0，图片从原站在线加载，仅供学习与生图参考，禁止用于真人/未成年人或将原图二次分发，详见 {license}）。', {
-              charadb: <a className="underline hover:text-foreground" href="https://charadb-2fi.pages.dev/" target="_blank" rel="noopener noreferrer">たき AI · CharaDB</a>,
-              license: <a className="underline hover:text-foreground" href="https://github.com/taki-ttt/charadb/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">{t('原作者说明')}</a>,
+              charadb: <a className="underline hover:text-foreground" href={COSTUME_SITES.charadb} target="_blank" rel="noopener noreferrer">たき AI · CharaDB</a>,
+              license: <a className="underline hover:text-foreground" href={CHARADB_NOTICE_URL} target="_blank" rel="noopener noreferrer">{t('原作者说明')}</a>,
             })}
           </p>
           <p>
             <strong className="text-foreground">{t('• 使用与分发限制：')}</strong>
-            {tn('人像库遵循 {cc0}；原有姿势库与现实服装库免费供个人学习与 AI 生图参考使用，{noResale}。', {
+            {tn('上游 README 将人像库标注为 {cc0}。原有姿势库与写实服装库免费供个人学习与 AI 生图参考使用，{noResale}。', {
               cc0: <strong className="text-emerald-600 dark:text-emerald-400">{t('CC0 1.0 协议')}</strong>,
               noResale: <strong className="text-foreground">{t('严禁将本图库原始图片打包转售或用于付费分发')}</strong>,
             })}

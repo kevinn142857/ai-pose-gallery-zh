@@ -141,6 +141,7 @@ function PosesPage() {
     <>
       <PageHeader
         title={t('动作姿势库')}
+        description={t('ギア（@giaaibusi）')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/* 素体白模 / 深度图 切换 */}

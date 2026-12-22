@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudio } from '@/store/studioStore'
+import { COSTUME_SOURCES } from '@/lib/costumeSources'
 import { referenceImageUrl } from '@/lib/recipeImages'
 import { costumeName, formatNumber, portraitStyle, portraitTitle, t } from '@/i18n'
 
@@ -51,7 +52,7 @@ function DashboardPage() {
           title={t('总参考图')}
           value={formatNumber(totalImages)}
           icon={<LayersIcon />}
-          desc={t('11,568 本地高清图')}
+          desc={t('12,022 个本地图片文件')}
         />
         <StatCard
           title={t('动作姿势 (Pose)')}
@@ -63,7 +64,7 @@ function DashboardPage() {
           title={t('服装穿搭 (Costume)')}
           value={t('{n} 套', { n: formatNumber(costumes.length) })}
           icon={<ShirtIcon />}
-          desc={t('现实 1,407 · 二次元 440')}
+          desc={t('现实 1,464 · 二次元 1,760')}
         />
         <StatCard
           title={t('人像颜值 (Portrait)')}
@@ -83,6 +84,7 @@ function DashboardPage() {
             <h2 className="text-base font-semibold">{t('🕺 动作姿势库')}</h2>
             <Badge variant="secondary">1,439</Badge>
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">{t('ギア（@giaaibusi）')}</p>
           <div className="mt-3 grid grid-cols-4 gap-1.5">
             {posesData.groups.slice(0, 4).map((g) => (
               <img
@@ -104,6 +106,7 @@ function DashboardPage() {
             <h2 className="text-base font-semibold">{t('👗 服装穿搭库')}</h2>
             <Badge variant="secondary">{costumes.length.toLocaleString('zh-CN')}</Badge>
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">{COSTUME_SOURCES.map((entry) => t(entry.label)).join(' / ')}</p>
           <div className="mt-3 grid grid-cols-4 gap-1.5">
             {costumes.slice(0, 4).map((c) => (
               <img
@@ -125,6 +128,7 @@ function DashboardPage() {
             <h2 className="text-base font-semibold">{t('👤 人像颜值库')}</h2>
             <Badge variant="secondary">1,499</Badge>
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">{t('ギア（@giaaibusi）')}</p>
           <div className="mt-3 grid grid-cols-4 gap-1.5">
             {portraits.slice(0, 4).map((p) => (
               <img
@@ -145,6 +149,7 @@ function DashboardPage() {
           <h2 className="flex items-center gap-1.5 text-sm font-semibold sm:text-base">
             <FlameIcon className="size-4 text-orange-500" />
             {t('热门人像 Top 10')}
+            <span className="text-xs text-muted-foreground">ギア</span>
           </h2>
           <Button variant="ghost" size="sm" asChild>
             <Link to="/portraits">
@@ -191,9 +196,9 @@ function DashboardPage() {
       </section>
 
       {/* 底部免责声明提示条 */}
-      <footer className="rounded-[18px] border border-border/60 bg-muted/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+      <aside className="rounded-[18px] border border-border/60 bg-muted/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         <strong className="text-foreground">{t('⚠️ 免责声明：')}</strong>
-        {t('本站原有姿势与现实服饰参考图源自 X 创作者')}{' '}
+        {t('本站原有姿势、人像与写实服装参考图源自 X 创作者')}{' '}
         <a
           href="https://x.com/giaaibusi"
           target="_blank"
@@ -201,13 +206,13 @@ function DashboardPage() {
           className="underline hover:text-foreground"
         >
           {t('ギア (@giaaibusi)')}
-        </a>{' '}
-        {t('公开分享。新增二次元服装来自 たき AI · CharaDB，仅收录元数据，图片从来源站点读取，各素材适用各自条件。默认已开启「安全模式 (SFW)」隐藏 18+ 敏感分类，未满 18 周岁请勿关闭。本工具与素材')}
+        </a>
+        {t('公开分享。中国历代服装来自 Shisei / wquguru。ギア动漫和 たき AI 的 CharaDB 图片从各自原站加载，各素材适用各自条件。默认已开启「安全模式 (SFW)」隐藏 18+ 敏感分类，未满 18 周岁请勿关闭。本工具与素材')}
         <strong className="text-foreground">{t('仅供个人学习与合法艺术创作使用，严禁用于任何违法违规或侵害他人肖像权用途')}</strong>{t('。')}{' '}
         <Link to="/guide" className="font-medium text-primary underline">
           {t('查看完整免责声明 →')}
         </Link>
-      </footer>
+      </aside>
     </>
   )
 }

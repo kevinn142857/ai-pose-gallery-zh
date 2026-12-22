@@ -86,6 +86,7 @@ function PortraitsPage() {
     <>
       <PageHeader
         title={t('人像颜值库')}
+        description={t('ギア（@giaaibusi）')}
         actions={
           <Button
             variant={onlyHot ? 'default' : 'outline'}
@@ -348,7 +349,7 @@ function PortraitsPage() {
                         {currentItem.宽} × {currentItem.高}
                       </dd>
                       <dt className="text-muted-foreground">{t('授权协议')}</dt>
-                      <dd className="font-medium text-emerald-600 dark:text-emerald-400">{t('CC0 1.0 公共领域（可商用）')}</dd>
+                      <dd className="font-medium text-emerald-600 dark:text-emerald-400">{t('上游 README 标注为 CC0 1.0')}</dd>
                     </dl>
                   </div>
 
