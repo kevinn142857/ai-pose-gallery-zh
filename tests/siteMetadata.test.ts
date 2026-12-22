@@ -44,3 +44,17 @@ test('拒绝非 HTTPS、带路径、凭据或查询参数的站点配置', () =>
     assert.throws(() => siteOrigin(value))
   }
 })
+
+test('首页描述的数字在构建时按图库数据计算，模板里不留占位符', async () => {
+  const { renderStats, siteStats } = await import('../scripts/siteStats')
+  const stats = siteStats(new URL('..', import.meta.url).pathname)
+  assert.equal(stats.total, stats.poseImages + stats.costumes + stats.portraits)
+  const { buildPoseGroups } = await import('../src/api/gallery')
+  const poses = buildPoseGroups(JSON.parse(readFileSync(new URL('../data/pose-zh.json', import.meta.url), 'utf8')))
+  assert.equal(stats.poseGroups, poses.groups.length)
+  assert.equal(stats.poseImages, poses.items.length)
+  const html = renderStats(render('index.html', ''), stats)
+  assert.doesNotMatch(html, /__STAT_|CC0|name="author"/)
+  assert.ok(html.includes(`${stats.total.toLocaleString('en-US')} 张参考图（${stats.poseGroups} 组`))
+  assert.ok(website(html).description.startsWith(stats.total.toLocaleString('en-US')))
+})

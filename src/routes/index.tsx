@@ -70,7 +70,7 @@ function DashboardPage() {
           title={t('人像颜值 (Portrait)')}
           value={t('{n} 张', { n: formatNumber(portraits.length) })}
           icon={<UserRoundIcon />}
-          desc={t('CC0 协议 · 51 款发型')}
+          desc={t('51 款发型')}
         />
       </div>
 

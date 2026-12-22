@@ -361,7 +361,7 @@ const dict: Record<string, string> = {
   "现实 1,464 · 二次元 1,760": "Realistic 1,464 · Anime 1,760",
   "人像颜值 (Portrait)": "Portraits (Portrait)",
   "{n} 张": "{n} images",
-  "CC0 协议 · 51 款发型": "CC0 License · 51 hairstyles",
+  "51 款发型": "51 hairstyles",
   "🕺 动作姿势库": "🕺 Pose library",
   "👗 服装穿搭库": "👗 Outfit library",
   "👤 人像颜值库": "👤 Portrait library",

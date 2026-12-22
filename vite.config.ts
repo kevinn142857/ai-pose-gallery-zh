@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { handleProxy as forwardProxy } from './functions/api/proxy.ts'
 import { renderSiteTemplate, siteOrigin } from './scripts/siteMetadata.ts'
+import { renderStats, siteStats } from './scripts/siteStats.ts'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import tailwindcss from '@tailwindcss/vite'
@@ -92,7 +93,7 @@ function localAssetsAndProxyPlugin(): Plugin {
     },
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => renderSiteTemplate(html, origin),
+      handler: (html) => renderStats(renderSiteTemplate(html, origin), siteStats(rootDir)),
     },
     configureServer(server) {
       // 只有开发服务器读取模板。预览时直接使用 dist 里按构建环境生成的文件。

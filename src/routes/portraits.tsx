@@ -272,7 +272,6 @@ function PortraitsPage() {
                   <div className="line-clamp-2 min-h-[34px] text-xs leading-snug font-semibold">{portraitStyle(item)}</div>
                   <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-muted-foreground">
                     <span>{item.id}</span>
-                    <span>CC0</span>
                   </div>
                 </div>
               </div>
