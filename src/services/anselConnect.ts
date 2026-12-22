@@ -1,14 +1,7 @@
+import { createAnselConnect, type AnselCallbackResult } from '@ansel/connect'
 import type { AnselIdentity, ApiConfig, ProviderEndpointConfig } from '@/types/gallery'
 import { DEFAULT_API_CONFIG } from '@/store/studioConfig'
 import { smartFetch } from './aiGenerator'
-
-const SESSION_KEY = 'pose_atlas_ansel_pkce'
-interface Browser {
-  location: Pick<Location, 'href' | 'origin' | 'assign'>
-  history: Pick<History, 'state' | 'replaceState'>
-  sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-  crypto: Crypto
-}
 
 interface AnselSettings {
   clientId: string
@@ -42,37 +35,21 @@ export function anselSettings(env: Record<string, string | undefined>): AnselSet
   }
 }
 
-function base64url(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+function createStudioConnect(settings: AnselSettings) {
+  return createAnselConnect({
+    clientId: settings.clientId,
+    loginUrl: settings.loginUrl,
+    apiUrl: settings.baseUrl,
+    redirectUri: location.origin + '/settings',
+    fetch(input, init = {}) {
+      const url = input instanceof Request ? input.url : String(input)
+      return smartFetch(url, init, true)
+    },
+  })
 }
 
-export function authorizationUrl(settings: AnselSettings, origin: string, challenge: string, state: string) {
-  const url = new URL(settings.loginUrl + '/oauth/authorize')
-  url.searchParams.set('client_id', settings.clientId)
-  url.searchParams.set('response_type', 'code')
-  url.searchParams.set('redirect_uri', origin + '/settings')
-  url.searchParams.set('scope', 'openid profile email gateway.key')
-  url.searchParams.set('code_challenge', challenge)
-  url.searchParams.set('code_challenge_method', 'S256')
-  url.searchParams.set('state', state)
-  return url.href
-}
-
-export async function beginAnselConnect(settings: AnselSettings, browser: Browser) {
-  const { crypto, location, sessionStorage } = browser
-  sessionStorage.removeItem(SESSION_KEY)
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
-  const state = base64url(crypto.getRandomValues(new Uint8Array(32)))
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  const href = authorizationUrl(settings, location.origin, base64url(new Uint8Array(digest)), state)
-  const { loginUrl, baseUrl, clientId } = settings
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ verifier, state, loginUrl, baseUrl, clientId }))
-  try {
-    location.assign(href)
-  } catch (error) {
-    sessionStorage.removeItem(SESSION_KEY)
-    throw error
-  }
+export function signInWithAnsel(settings: AnselSettings) {
+  return createStudioConnect(settings).signIn()
 }
 
 export function connectedConfig(prev: ApiConfig, baseUrl: string, apiKey: string, identity: AnselIdentity): ApiConfig {
@@ -125,71 +102,22 @@ function nonEmpty(value: unknown): value is string {
 
 type CallbackResult = 'connected' | 'denied' | 'invalid_state' | 'failed' | 'idle'
 
-export async function finishAnselConnect(
-  settings: AnselSettings | null,
-  browser: Browser,
-  update: (change: (prev: ApiConfig) => ApiConfig) => void,
-  request = smartFetch
-): Promise<CallbackResult> {
-  const url = new URL(browser.location.href)
-  const params = url.searchParams
-  if (url.pathname !== '/settings' || !['code', 'state', 'error'].some((key) => params.has(key))) return 'idle'
+type UpdateConfig = (change: (prev: ApiConfig) => ApiConfig) => void
 
-  const states = params.getAll('state')
-  const codes = params.getAll('code')
-  const error = params.get('error')
-  for (const key of ['code', 'state', 'error', 'error_description', 'error_uri']) params.delete(key)
+export function applyAnselCallback(result: AnselCallbackResult, update: UpdateConfig): CallbackResult {
+  if (result.status !== 'connected') return result.status
+  const { baseUrl, key, user } = result
+  // 工作台需要模型密钥才能连接，只保存密钥和展示身份。
+  if (!key) return 'failed'
+  update((prev) => connectedConfig(prev, baseUrl, key.value, { name: user.name, email: user.email ?? '' }))
+  return 'connected'
+}
 
+export async function finishAnselConnect(settings: AnselSettings | null, update: UpdateConfig): Promise<CallbackResult> {
+  if (!settings) return 'idle'
   try {
-    // 在首次 await 前清理地址并消费会话，刷新或 StrictMode 重挂载都不会重复换码。
-    let raw: string | null
-    try {
-      raw = browser.sessionStorage.getItem(SESSION_KEY)
-      browser.sessionStorage.removeItem(SESSION_KEY)
-    } finally {
-      browser.history.replaceState(browser.history.state, '', url.href)
-    }
-    if (!settings) return 'idle'
-    if (!raw || states.length !== 1 || !states[0]) return 'invalid_state'
-    const pending = JSON.parse(raw)
-    if (pending?.state !== states[0] || pending.loginUrl !== settings.loginUrl ||
-        pending.baseUrl !== settings.baseUrl || pending.clientId !== settings.clientId ||
-        typeof pending.verifier !== 'string' ||
-        !/^[A-Za-z0-9_-]{43}$/.test(pending.verifier)) return 'invalid_state'
-    if (error !== null) return error === 'access_denied' ? 'denied' : 'failed'
-    if (codes.length !== 1 || !codes[0].trim()) return 'failed'
-
-    const tokenResponse = await request(settings.loginUrl + '/oauth/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code: codes[0],
-        redirect_uri: browser.location.origin + '/settings',
-        client_id: settings.clientId,
-        code_verifier: pending.verifier,
-      }).toString(),
-    }, true)
-    if (!tokenResponse.ok) return 'failed'
-    const token = await tokenResponse.json()
-    if (token?.error || !nonEmpty(token?.access_token)) return 'failed'
-    const headers = { Authorization: 'Bearer ' + token.access_token }
-
-    const userResponse = await request(settings.loginUrl + '/userinfo', { method: 'GET', headers }, true)
-    if (!userResponse.ok) return 'failed'
-    const user = await userResponse.json()
-    // 授权页允许单独取消邮箱权限。
-    if (user?.error || !nonEmpty(user?.name) || (user.email !== undefined && !nonEmpty(user.email))) return 'failed'
-    const identity = { name: user.name.trim(), email: user.email?.trim() ?? '' }
-
-    const keyResponse = await request(settings.baseUrl + '/key/exchange', { method: 'POST', headers }, true)
-    if (!keyResponse.ok) return 'failed'
-    const result = await keyResponse.json()
-    const data = result?.data
-    if (result?.error || !nonEmpty(data?.key) || !nonEmpty(data.key_id) || !nonEmpty(data.issuance_id)) return 'failed'
-    const key = data.key.trim()
-    update((prev) => connectedConfig(prev, settings.baseUrl, key, identity))
-    return 'connected'
+    const result = await createStudioConnect(settings).handleCallback()
+    return applyAnselCallback(result, update)
   } catch {
     return 'failed'
   }

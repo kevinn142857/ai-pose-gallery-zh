@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import type { AnselCallbackResult } from '@ansel/connect'
 import {
-  anselIdentity, anselSettings, authorizationUrl, beginAnselConnect, connectedConfig,
-  disconnectAnsel, finishAnselConnect, gptEndpointPatch,
+  anselIdentity, anselSettings, applyAnselCallback, connectedConfig,
+  disconnectAnsel, finishAnselConnect, gptEndpointPatch, signInWithAnsel,
 } from '../src/services/anselConnect'
 import { handleProxy } from '../functions/api/proxy'
 import { generateCharacterImage } from '../src/services/aiGenerator'
@@ -16,37 +16,18 @@ const origin = 'http://127.0.0.1:5174'
 const callback = origin + '/settings'
 
 const identity = { name: '小林', email: 'test@example.com' }
-const responses = [
-  { access_token: 'test-access', id_token: 'test-id', refresh_token: 'test-refresh', token_type: 'Bearer' },
-  { ...identity, sub: 'user-id', email_verified: true },
-  { data: { key: 'example-key', key_id: 'key-id', issuance_id: 'issuance-id' } },
-]
+const connected = {
+  status: 'connected',
+  baseUrl: 'https://api.example/team/v1',
+  user: { id: 'user-id', ...identity },
+  key: { value: 'example-key', keyId: 'key-id', issuanceId: 'issuance-id' },
+  tokens: { accessToken: 'test-access', idToken: 'test-id', refreshToken: 'test-refresh' },
+} satisfies AnselCallbackResult
 
-async function authorize() {
-  const storage = new Map<string, string>()
-  const location = { origin, href: callback, assign(url: string | URL) { this.href = String(url) } }
-  const history = {
-    state: { index: 2 },
-    replaceState(state: unknown, _unused: string, url?: string | URL | null) {
-      assert.equal(state, this.state)
-      location.href = String(url)
-    },
-  }
-  const browser = {
-    location, history, crypto: globalThis.crypto,
-    sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => { storage.set(key, value) },
-      removeItem: (key: string) => { storage.delete(key) },
-    },
-  }
-  await beginAnselConnect(settings, browser)
-  const url = new URL(location.href)
-  const state = url.searchParams.get('state')!
-  location.href = callback + '?code=one-use&state=' + state
+function recordUpdates() {
   const writes: ApiConfig[] = []
   const update = (change: (prev: ApiConfig) => ApiConfig) => { writes.push(change(DEFAULT_API_CONFIG)) }
-  return { storage, browser, url, state, writes, update }
+  return { writes, update }
 }
 
 test('hide login without both HTTPS endpoints and a client ID, normalize gateway and display name', () => {
@@ -54,6 +35,7 @@ test('hide login without both HTTPS endpoints and a client ID, normalize gateway
   assert.equal(anselSettings({ ...env, VITE_ANSEL_CLIENT_ID: undefined }), null)
   assert.equal(anselSettings({ ...env, VITE_ANSEL_CLIENT_ID: '  ' }), null)
   assert.equal(anselSettings({ ...env, VITE_ANSEL_LOGIN_URL: ' ' }), null)
+  assert.equal(anselSettings({ ...env, VITE_ANSEL_LOGIN_URL: 'http://localhost' }), null)
   assert.equal(anselSettings({ ...env, VITE_ANSEL_API_URL: undefined }), null)
   assert.equal(anselSettings({ ...env, VITE_ANSEL_API_URL: 'http://api.example' }), null)
   assert.equal(settings.name, 'Ansel')
@@ -62,109 +44,105 @@ test('hide login without both HTTPS endpoints and a client ID, normalize gateway
   assert.deepEqual(custom, { ...settings, name: 'Demo' })
 })
 
-test('authorization uses the exact settings callback, independent random state and S256 PKCE', async () => {
-  const { storage, url, state } = await authorize()
-  assert.equal(url.origin + url.pathname, 'https://login.example/oauth/authorize')
-  assert.equal(storage.size, 1)
-  const pending = JSON.parse([...storage.values()][0])
-  assert.match(pending.verifier, /^[\w-]{43}$/)
-  assert.match(state, /^[\w-]{43}$/)
-  assert.equal(state, pending.state)
-  assert.notEqual(state, pending.verifier)
-  assert.deepEqual(Object.fromEntries(url.searchParams), {
-    client_id: 'gallery',
-    response_type: 'code',
-    redirect_uri: callback,
-    scope: 'openid profile email gateway.key',
-    code_challenge: createHash('sha256').update(pending.verifier).digest('base64url'),
-    code_challenge_method: 'S256',
-    state,
-  })
-  const ipv6 = new URL(authorizationUrl(settings, 'http://[::1]:8080', 'challenge', 'state'))
-  assert.equal(ipv6.searchParams.get('redirect_uri'), 'http://[::1]:8080/settings')
-})
-
-test('missing, mismatched or duplicate state rejects before exchange and consumes the session', async () => {
-  for (const suffix of ['', '&state=wrong', '&state=wrong&state=other']) {
-    const { storage, browser, writes, update } = await authorize()
-    browser.location.href = callback + '?code=one-use' + suffix
-    let calls = 0
-    const result = await finishAnselConnect(settings, browser, update, async () => {
-      calls++
-      return Response.json({})
-    })
-    assert.equal(result, 'invalid_state')
-    assert.equal(calls, 0)
-    assert.equal(storage.size, 0)
-    assert.equal(browser.location.href, callback)
-    assert.deepEqual(writes, [])
+test('成功连接只写一次密钥和展示身份，未授权邮箱时保存空字符串', () => {
+  for (const user of [connected.user, { id: 'user-id', name: identity.name }]) {
+    const { writes, update } = recordUpdates()
+    assert.equal(applyAnselCallback({ ...connected, user }, update), 'connected')
+    const expected = { name: identity.name, email: 'email' in user ? identity.email : '' }
+    assert.deepEqual(writes, [connectedConfig(DEFAULT_API_CONFIG, connected.baseUrl, 'example-key', expected)])
   }
 })
 
-test('access_denied and other OAuth errors never exchange a code and remove only callback parameters', async () => {
-  for (const error of ['access_denied', 'server_error']) {
-    const { storage, browser, state, writes, update } = await authorize()
-    browser.location.href = callback + '?tab=gpt&error=' + error + '&state=' + state + '&error_description=detail#keep'
-    let calls = 0
-    const result = await finishAnselConnect(settings, browser, update, async () => {
-      calls++
-      return Response.json({})
-    })
-    assert.equal(result, error === 'access_denied' ? 'denied' : 'failed')
-    assert.equal(browser.location.href, callback + '?tab=gpt#keep')
-    assert.equal(storage.size, 0)
-    assert.equal(calls, 0)
-    assert.deepEqual(writes, [])
-  }
-})
-
-test('a different registered client cannot finish the pending login', async () => {
-  const { browser, update, writes } = await authorize()
-  let calls = 0
-  const result = await finishAnselConnect({ ...settings, clientId: 'another' }, browser, update, async () => {
-    calls++
-    return Response.json({})
-  })
-  assert.equal(result, 'invalid_state')
-  assert.equal(calls, 0)
+test('未配置登录时直接返回 idle，不写配置', async () => {
+  const { writes, update } = recordUpdates()
+  assert.equal(await finishAnselConnect(null, update), 'idle')
   assert.deepEqual(writes, [])
 })
 
-test('exchange, userinfo and key issuance go through smartFetch once and commit a single local record', async (t) => {
-  const { storage, browser, url, writes, update } = await authorize()
-  const replay = browser.location.href
-  const calls: { path: string, init: RequestInit }[] = []
-  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
-    calls.push({ path, init })
-    assert.equal(writes.length, 0)
-    return Response.json(responses[calls.length - 1])
+const cases: [AnselCallbackResult, string][] = [
+  [{ ...connected, key: null }, 'failed'],
+  [{ status: 'idle' }, 'idle'],
+  [{ status: 'denied' }, 'denied'],
+  [{ status: 'invalid_state' }, 'invalid_state'],
+  [{ status: 'failed', step: 'authorize', reason: 'rejected', error: 'server_error' }, 'failed'],
+  [{ status: 'failed', step: 'key', reason: 'already_issued' }, 'failed'],
+  [{ status: 'failed', step: 'token', reason: 'network' }, 'failed'],
+  [{ status: 'failed', step: 'userinfo', reason: 'http' }, 'failed'],
+  [{ status: 'failed', step: 'key', reason: 'malformed' }, 'failed'],
+]
+for (const [result, expected] of cases) {
+  const label = result.status === 'failed' ? result.reason : result.status === 'connected' ? '无密钥' : result.status
+  test(`SDK 返回 ${label} 时工作台返回 ${expected}，不写配置`, () => {
+    const { writes, update } = recordUpdates()
+    assert.equal(applyAnselCallback(result, update), expected)
+    assert.deepEqual(writes, [])
   })
-  const first = finishAnselConnect(settings, browser, update)
-  assert.equal(storage.size, 0)
-  assert.equal(browser.location.href, callback)
-  assert.equal(await finishAnselConnect(settings, browser, update), 'idle')
-  assert.equal(await first, 'connected')
-  browser.location.href = replay
-  assert.equal(await finishAnselConnect(settings, browser, update), 'invalid_state')
-  assert.deepEqual(calls.map(({ path, init }) => [path, init.method, new Headers(init.headers).get('x-target-url')]), [
-    ['/api/proxy', 'POST', 'https://login.example/oauth/token'],
-    ['/api/proxy', 'GET', 'https://login.example/userinfo'],
-    ['/api/proxy', 'POST', 'https://api.example/v1/key/exchange'],
-  ])
-  const [token, userinfo, exchange] = calls.map(({ init }) => init)
-  const headers = new Headers(token.headers)
-  assert.equal(headers.get('content-type'), 'application/x-www-form-urlencoded')
-  assert.equal(headers.has('authorization'), false)
-  const form = Object.fromEntries(new URLSearchParams(String(token.body)))
-  assert.deepEqual(form, {
-    grant_type: 'authorization_code', code: 'one-use', redirect_uri: callback,
-    client_id: 'gallery', code_verifier: form.code_verifier,
-  })
-  assert.equal(createHash('sha256').update(form.code_verifier).digest('base64url'), url.searchParams.get('code_challenge'))
-  for (const init of [userinfo, exchange]) {
-    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer test-access')
-    assert.equal(init.body, undefined)
+}
+
+test('SDK 三类请求均经 /api/proxy 转发，仅向白名单内的目标发送所需凭据', async (t) => {
+  const storage = new Map<string, string>()
+  const location = { origin, href: callback, assign(url: string | URL) { this.href = String(url) } }
+  const browser = {
+    location,
+    history: { replaceState(_state: unknown, _unused: string, url: string) { location.href = url } },
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value) },
+      removeItem: (key: string) => { storage.delete(key) },
+    },
   }
+  for (const [name, value] of Object.entries(browser)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+
+  const responses = [
+    { access_token: 'test-access', id_token: 'test-id', refresh_token: 'test-refresh' },
+    { ...identity, sub: 'user-id', email_verified: true },
+    { data: { key: 'example-key', key_id: 'key-id', issuance_id: 'issuance-id' } },
+  ]
+  const proxyTargets: (string | null)[] = []
+  const upstream: Request[] = []
+  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+    // 浏览器请求交给实际代理处理，只模拟代理收到的上游响应。
+    if (path === '/api/proxy') {
+      const request = new Request(origin + path, init)
+      proxyTargets.push(request.headers.get('x-target-url'))
+      request.headers.set('cookie', 'local-only=true')
+      assert.equal((await handleProxy({ request: request.clone() })).status, 403)
+      const response = await handleProxy({ request, env: { PROXY_ALLOWED_ORIGINS: 'https://login.example,https://api.example' } })
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      return response
+    }
+    upstream.push(new Request(path, init))
+    return Response.json(responses[upstream.length - 1])
+  })
+
+  await signInWithAnsel(settings)
+  const params = new URL(location.href).searchParams
+  assert.equal(params.get('redirect_uri'), callback)
+  location.href = callback + '?code=one-use&state=' + params.get('state')
+  const { writes, update } = recordUpdates()
+  assert.equal(await finishAnselConnect(settings, update), 'connected')
+  assert.deepEqual(proxyTargets, ['https://login.example/oauth/token', 'https://login.example/userinfo', 'https://api.example/v1/key/exchange'])
+  assert.deepEqual(upstream.map((request) => request.url), proxyTargets)
+  for (const request of upstream) {
+    assert.equal(request.method, 'POST')
+    assert.equal(request.headers.has('cookie'), false)
+    assert.equal(request.headers.has('x-target-url'), false)
+  }
+  const [token, userinfo, exchange] = upstream
+  for (const request of [token, userinfo]) {
+    assert.equal(request.headers.get('content-type'), 'application/x-www-form-urlencoded')
+    assert.equal(request.headers.has('authorization'), false)
+  }
+  assert.equal(new URLSearchParams(await token.text()).get('client_id'), settings.clientId)
+  assert.equal(await userinfo.text(), 'access_token=test-access')
+  assert.equal(exchange.headers.get('authorization'), 'Bearer test-access')
   assert.equal(writes.length, 1)
   const saved = JSON.stringify(writes[0])
   assert.doesNotMatch(saved, /test-access|test-id|test-refresh|user-id|key-id|issuance-id|email_verified/)
@@ -182,76 +160,21 @@ test('exchange, userinfo and key issuance go through smartFetch once and commit 
   assert.deepEqual(anselIdentity(config.providers.gpt), identity)
   assert.equal(anselIdentity({ ...config.providers.gpt, anselIdentity: undefined }), null)
   assert.equal(anselIdentity({ ...config.providers.gpt, apiKey: '' }), null)
-  assert.equal(storage.size, 0)
-  assert.equal(browser.location.href, callback)
 })
 
-test('the proxy requires both configured origins and forwards only the intended credentials', async (t) => {
-  const { browser, writes, update } = await authorize()
-  const targets: string[] = []
-  t.mock.method(globalThis, 'fetch', async (target: string, init: RequestInit) => {
-    const headers = new Headers(init.headers)
-    assert.equal(headers.has('cookie'), false)
-    assert.equal(headers.has('x-target-url'), false)
-    assert.equal(headers.get('authorization'), targets.length ? 'Bearer test-access' : null)
-    if (targets.length === 0) {
-      assert.equal(headers.get('content-type'), 'application/x-www-form-urlencoded')
-      assert.equal(new URLSearchParams(await new Response(init.body).text()).get('client_id'), settings.clientId)
-    }
-    targets.push(target)
-    return Response.json(responses[targets.length - 1])
+test('资料接口的错误状态、内容类型和响应体经代理原样返回', async (t) => {
+  const body = '{ "error": "invalid_token" }'
+  const contentType = 'application/json; charset=utf-8'
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { status: 401, headers: { 'Content-Type': contentType } }))
+  const request = new Request(origin + '/api/proxy', {
+    method: 'POST',
+    headers: { 'x-target-url': settings.loginUrl + '/userinfo', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'access_token=expired',
   })
-  const result = await finishAnselConnect(settings, browser, update, async (target, init, useProxy) => {
-    assert.equal(useProxy, true)
-    const headers = new Headers(init.headers)
-    headers.set('x-target-url', target)
-    headers.set('cookie', 'local-only=true')
-    const request = new Request(origin + '/api/proxy', { ...init, headers })
-    assert.equal((await handleProxy({ request: request.clone() })).status, 403)
-    const response = await handleProxy({ request, env: { PROXY_ALLOWED_ORIGINS: 'https://login.example,https://api.example' } })
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    return response
-  })
-  assert.equal(result, 'connected')
-  assert.equal(writes.length, 1)
-  assert.deepEqual(targets, ['https://login.example/oauth/token', 'https://login.example/userinfo', 'https://api.example/v1/key/exchange'])
-})
-
-for (const [step, endpoint] of ['token', 'userinfo', 'key exchange'].entries()) {
-  test(endpoint + ' failure stops all subsequent requests and leaves no partial state', async () => {
-    const invalid = [
-      { access_token: ' ' },
-      { name: ' ', email: identity.email },
-      { data: { key: 'incomplete' } },
-    ]
-    for (const failure of [
-      () => Response.json({ error: 'invalid_grant' }, { status: 400 }),
-      () => Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '60' } }),
-      () => Response.json({ ...responses[step], error: 'invalid_response' }),
-      () => Response.json(invalid[step]),
-      () => new Response('invalid json'),
-      () => { throw new Error('offline') },
-    ]) {
-      const { storage, browser, writes, update } = await authorize()
-      let calls = 0
-      const result = await finishAnselConnect(settings, browser, update, async () => {
-        const index = calls++
-        return index === step ? failure() : Response.json(responses[index])
-      })
-      assert.equal(result, 'failed')
-      assert.equal(calls, step + 1)
-      assert.equal(storage.size, 0)
-      assert.equal(browser.location.href, callback)
-      assert.deepEqual(writes, [])
-    }
-  })
-}
-
-test('declining the optional email scope still allows login without an email address', async () => {
-  const { browser, writes, update } = await authorize()
-  const replies = [responses[0], { name: identity.name, sub: 'user-id' }, responses[2]]
-  assert.equal(await finishAnselConnect(settings, browser, update, async () => Response.json(replies.shift())), 'connected')
-  assert.deepEqual(anselIdentity(writes[0].providers.gpt), { name: identity.name, email: '' })
+  const response = await handleProxy({ request, env: { PROXY_ALLOWED_ORIGINS: settings.loginUrl } })
+  assert.equal(response.status, 401)
+  assert.equal(response.headers.get('content-type'), contentType)
+  assert.equal(await response.text(), body)
 })
 
 test('generation sends three files to the gateway through the existing proxy', async (t) => {

@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { t } from '@/i18n'
 import { toast } from '@/lib/notifications'
-import { anselIdentity, anselSettings, beginAnselConnect, disconnectAnsel, finishAnselConnect } from '@/services/anselConnect'
+import { anselIdentity, anselSettings, disconnectAnsel, finishAnselConnect, signInWithAnsel } from '@/services/anselConnect'
 import { useStudio } from '@/store/studioStore'
 
 const settings = anselSettings({
@@ -26,7 +26,7 @@ function LoginButton() {
     if (!settings || anselBusy) return
     setAnselBusy(true)
     try {
-      await beginAnselConnect(settings, window)
+      await signInWithAnsel(settings)
     } catch {
       toast.error(t('无法发起授权'))
     } finally {
@@ -58,7 +58,7 @@ export function AnselAccount() {
     if (checked.current || window.location.pathname !== '/settings' || !window.location.search) return
     checked.current = true
     setAnselBusy(true)
-    void finishAnselConnect(settings, window, updateApiConfig).then((result) => {
+    void finishAnselConnect(settings, updateApiConfig).then((result) => {
       setAnselBusy(false)
       if (result === 'denied') toast.error(t('已拒绝授权'))
       if (result === 'invalid_state') toast.error(t('授权状态不匹配，请重新登录'))
