@@ -10,7 +10,7 @@ interface AnselSettings {
   name: string
 }
 
-function httpsBase(value?: string) {
+export function httpsBase(value?: string) {
   if (!value?.trim()) return null
   try {
     const url = new URL(value.trim())
@@ -71,8 +71,10 @@ export function gptEndpointPatch(current: ProviderEndpointConfig, patch: Partial
   return { apiKey: '', ...patch, anselConnected: false, anselIdentity: undefined }
 }
 
+export type AnselEndpoint = Pick<ProviderEndpointConfig, 'baseUrl' | 'apiKey' | 'anselConnected' | 'anselIdentity'>
+
 // 旧版只有密钥标记，不能据此显示为已登录。
-export function anselIdentity(gpt: ProviderEndpointConfig) {
+export function anselIdentity(gpt: AnselEndpoint) {
   const identity = gpt.anselIdentity
   if (!gpt.anselConnected || !nonEmpty(gpt.apiKey) || !nonEmpty(identity?.name) ||
       typeof identity.email !== 'string') return null

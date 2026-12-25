@@ -1,8 +1,9 @@
 import { PIXAI_MODEL, PixAiRejectedError, PixAiTerminalError, resumePixAiTask, } from '@/services/pixai'
 import { DEFAULT_API_CONFIG, mergeStoredConfig, shouldEnableProxyByDefault } from './studioConfig'
 import { gptEndpointPatch } from '@/services/anselConnect'
+import { createAnselUsage, type AnselUsage } from '@/services/anselUsage'
 import { migrateActiveTask, taskHistoryId, type ActiveTask } from '@/lib/generationTask'
-import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '@/lib/notifications'
 import { filterGalleryItems, filterRecipe, filterSnapshot } from '@/api/contentPolicy'
 import { useComfyConnection, type ComfyConnectionState } from './useComfyConnection'
@@ -58,6 +59,7 @@ interface StudioContextValue {
   recoverPixAiTask: (taskId: string) => Promise<void>
   recipe: RecipeState
   apiConfig: ApiConfig
+  anselUsage: AnselUsage | null
   anselBusy: boolean
   setAnselBusy: (busy: boolean) => void
   history: GenerationHistoryItem[]
@@ -129,6 +131,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       return DEFAULT_API_CONFIG
     }
   })
+
+  const { apiKey, baseUrl, anselConnected, anselIdentity } = apiConfig.providers.gpt
+  const anselUsage = useMemo(
+    () => createAnselUsage({ apiKey, baseUrl, anselConnected, anselIdentity }),
+    [apiKey, baseUrl, anselConnected, anselIdentity],
+  )
+  useLayoutEffect(() => anselUsage?.start(), [anselUsage])
 
   const [history, setHistory] = useState<GenerationHistoryItem[]>(() => {
     try {
@@ -543,6 +552,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         },
       })
       controller.signal.throwIfAborted()
+      anselUsage?.generated(result.providerUsed)
       await completeGeneration(result, record, controller.signal)
     } catch (e) {
       if (controller.signal.aborted) return
@@ -563,7 +573,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         activeTask, resumeGeneration, stopTracking, abandonTask, recoverPixAiTask,
         recipe,
         apiConfig,
-        anselBusy, setAnselBusy,
+        anselUsage, anselBusy, setAnselBusy,
         history,
         poseDepthMode,
         setPoseDepthMode,

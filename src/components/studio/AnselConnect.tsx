@@ -1,11 +1,8 @@
-import { useEffect, useRef } from 'react'
-import { LogOutIcon } from 'lucide-react'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu'
+import { AccountItems, AccountTrigger } from './AnselUsageMenu'
+import { consoleRequestsUrl, usageView, type AnselUsage } from '@/services/anselUsage'
 import { t } from '@/i18n'
 import { toast } from '@/lib/notifications'
 import { anselIdentity, anselSettings, disconnectAnsel, finishAnselConnect, signInWithAnsel } from '@/services/anselConnect'
@@ -18,9 +15,10 @@ const settings = anselSettings({
   VITE_ANSEL_NAME: import.meta.env.VITE_ANSEL_NAME,
 })
 
-function LoginButton() {
+const requestsUrl = consoleRequestsUrl(import.meta.env.VITE_ANSEL_CONSOLE_URL)
+
+function useAnselLogin() {
   const { anselBusy, setAnselBusy } = useStudio()
-  if (!settings) return null
 
   async function connect() {
     if (!settings || anselBusy) return
@@ -34,6 +32,12 @@ function LoginButton() {
     }
   }
 
+  return { anselBusy, connect }
+}
+
+function LoginButton() {
+  const { anselBusy, connect } = useAnselLogin()
+  if (!settings) return null
   const label = t('用 {name} 登录', { name: settings.name })
   // 设置页没有 header 容器，始终保留完整文案。顶栏在 @3xl 还会展开随机按钮和语言列表。
   return (
@@ -50,7 +54,7 @@ function LoginButton() {
 }
 
 export function AnselAccount() {
-  const { apiConfig, updateApiConfig, setAnselBusy } = useStudio()
+  const { anselUsage, updateApiConfig, setAnselBusy } = useStudio()
   const checked = useRef(false)
 
   // 只有全站挂载一次的顶栏处理回调，两个登录按钮共用忙碌状态。
@@ -67,33 +71,27 @@ export function AnselAccount() {
   }, [updateApiConfig, setAnselBusy])
 
   if (!settings) return null
-  const identity = anselIdentity(apiConfig.providers.gpt)
-  if (!identity) return <LoginButton />
+  return anselUsage ? <AccountMenu usage={anselUsage} /> : <LoginButton />
+}
 
+function AccountMenu({ usage }: { usage: AnselUsage }) {
+  const { updateApiConfig } = useStudio()
+  const { connect } = useAnselLogin()
+  const descriptionId = useId()
+  const state = useSyncExternalStore(usage.subscribe, usage.getSnapshot)
+  const view = useMemo(() => usageView(state), [state])
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost" size="icon-sm" aria-label={identity.name} title={identity.name}
-          className="@4xl/header:w-auto @4xl/header:gap-1.5 @4xl/header:px-1.5"
-        >
-          <Avatar size="sm" aria-hidden="true">
-            <AvatarFallback className="bg-primary text-primary-foreground">
-              {Array.from(identity.name)[0]}
-            </AvatarFallback>
-          </Avatar>
-          <span className="hidden max-w-32 truncate @4xl/header:inline">{identity.name}</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
-        <DropdownMenuLabel className="[overflow-wrap:anywhere]">
-          <div className="text-sm text-foreground">{identity.name}</div>
-          {identity.email && <div className="font-normal">{identity.email}</div>}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => updateApiConfig(disconnectAnsel)}>
-          <LogOutIcon /> {t('退出登录')}
-        </DropdownMenuItem>
+    <DropdownMenu onOpenChange={usage.onOpenChange}>
+      <AccountTrigger identity={usage.identity} view={view} />
+      <DropdownMenuContent
+        align="end" collisionPadding={8}
+        aria-describedby={view.status === 'unsupported' || view.status === 'loading' ? undefined : descriptionId}
+        className={view.status === 'unsupported' ? 'w-60 max-w-[calc(100vw-1rem)]' : 'w-72 max-w-[calc(100vw-1rem)]'}
+      >
+        <AccountItems
+          identity={usage.identity} view={view} href={requestsUrl} descriptionId={descriptionId}
+          retry={usage.refresh} login={connect} logout={() => updateApiConfig(disconnectAnsel)}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   )
